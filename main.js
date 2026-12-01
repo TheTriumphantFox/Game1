@@ -466,7 +466,7 @@ function update(dt) {
     firePlayerArrow();
   }
   // 'C' uses whichever item is currently selected in the inventory ring of the
-  // radial menu (defaults to Bomb). useSelectedInventoryItem returns the
+  // radial menu (defaults to a healing potion). useSelectedInventoryItem returns the
   // cooldown to apply so hold-to-spam respects per-item rate limits.
   if (actC && bombCooldown <= 0 && !weaponsLocked) {
     bombCooldown = useSelectedInventoryItem();
@@ -1172,8 +1172,12 @@ function bindTap(id, fn) {
 function selectTouchWeapon(kind) {
   if (kind === 'sword')     player.weapon = 'sword';
   else if (kind === 'bow')  player.weapon = 'bow';
-  else /* item */           player.weapon = (typeof inventorySelectionType !== 'undefined')
-                                            ? inventorySelectionType : 'bomb';
+  else /* item */ {
+    // The same item the [C] slot shows; 'bomb' with an empty bag just routes the
+    // next tap to the item action, which says there is nothing to use.
+    const q = (typeof quickUseItem === 'function') ? quickUseItem() : null;
+    player.weapon = q ? q.type : 'bomb';
+  }
   if (typeof buzz === 'function') buzz(8);
   updateHUD();   // the weapon-bar highlight tracks player.weapon
 }

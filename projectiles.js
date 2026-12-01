@@ -512,10 +512,10 @@ function doSwordSwing() {
   let cutAny = false;
   for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
     const tr = ctr + dr, tc = ctc + dc;
-    // The terrain obeys the same three tiles as the enemy hit. The tile the hero
-    // stands on is left alone: a swing does not cut what it is standing in.
-    if (!inMeleeArc(player.x, player.y, player.swordDir.x, player.swordDir.y, tc, tr) ||
-        (tc === player.x && tr === player.y)) continue;
+    // The terrain obeys the same tiles as the enemy hit: the three in front plus
+    // the tile the hero stands on (inMeleeArc counts it), so foliage, shrine
+    // switches, toggles and seals underfoot all take the swing (hm, 2026-12-01).
+    if (!inMeleeArc(player.x, player.y, player.swordDir.x, player.swordDir.y, tc, tr)) continue;
     if (tr <= 0 || tr >= MROWS - 1 || tc <= 0 || tc >= MCOLS - 1) continue;
     const tile = map[tr][tc];
     if (typeof tryShrineStrike === 'function' && tryShrineStrike(tc, tr, player.activeSwordElement || null)) continue;
