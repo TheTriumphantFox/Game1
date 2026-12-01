@@ -5,7 +5,7 @@
 //   Rings (cycle ▲ prev / ▼ next, empty rings skipped):
 //     • swords     → base sword + each owned elemental sword
 //     • arrows     → bow + plain & elemental arrows
-//     • consumables→ Bomb + Health Potion
+//     • consumables→ Health Potions, Elixirs, Bomb (only while the hero has bombs)
 //     • drops      → passive pickups (rubies, herbals, fangs, …)
 //     • armor      → Armor (only when the player has some)
 //
@@ -27,9 +27,11 @@ let radialItemIndex = 0;     // selected item within the current ring
 let radialSpinAngle = 0;
 let radialSpinTarget = 0;
 // The consumable bound to the C quick-use key + HUD [C] slot, stored by *type*
-// so it survives the item going out of stock. Defaults to Bomb; updated whenever
-// the player highlights a consumable in any ring.
-let inventorySelectionType = 'bomb';
+// so it survives the item going out of stock. Defaults to the Health Potion
+// (hm, 2026-12-01); updated whenever the player highlights a consumable in any
+// ring. While the stored type is out of stock, quickUseItem() falls back to a
+// healing potion.
+let inventorySelectionType = 'potion';
 // Per-ring highlight memory, keyed by ring name and stored by item type so
 // switching rings (or reopening the menu) restores the last item chosen there
 // instead of snapping back to index 0.
@@ -212,16 +214,20 @@ const RADIAL_RINGS = [
       }
       return items;
     }},
-  // ── Consumables: every consumable except arrows (Bomb + Health Potion) ───────
+  // ── Consumables: every consumable except arrows ─────────────────────────────
+  // Like the potions, the Bomb is listed only while the hero has some, so an
+  // empty bag never offers it (hm, 2026-12-01). The ring opens on a healing
+  // potion until the player picks something else (indexForSelectionName).
   { name: 'consumables', getItems: () => {
-      const items = [
-        { type: 'bomb', icon: '💣', label: 'Bomb',
+      const items = [];
+      if ((player.bombs || 0) > 0) {
+        items.push({ type: 'bomb', icon: '💣', label: 'Bomb',
           val: () => 'x' + (player.bombs || 0),
           dmg: () => String(7 + (player.swordLevel || 1)),
           consumable: true,
           action: () => { player.weapon = 'bomb'; placePlayerBomb(); },
-          isActive: () => player.weapon === 'bomb' }
-      ];
+          isActive: () => player.weapon === 'bomb' });
+      }
       if ((player.potions || 0) > 0) {
         items.push({ type: 'potion', icon: '🧪', label: regionPotionName('forest'),
           val: () => 'x' + (player.potions || 0),
@@ -399,10 +405,34 @@ function radialCurrentItems() { return radialCurrentRing().getItems(); }
 function radialCurrentName()  { return radialCurrentRing().name; }
 
 // ─── Selection memory ──────────────────────────────────────────────────────────
-// Index into `items` of the ring's saved selection type, or 0 if absent.
+// Index into `items` of the ring's saved selection type. With nothing saved, or
+// the saved item out of stock, the consumables ring falls back to its first
+// healing potion and every other ring to index 0.
 function indexForSelectionName(items, name) {
   const idx = items.findIndex(it => it.type === ringSelectionType[name]);
-  return idx >= 0 ? idx : 0;
+  if (idx >= 0) return idx;
+  if (name === 'consumables') {
+    const heal = items.findIndex(isHealingPotion);
+    if (heal >= 0) return heal;
+  }
+  return 0;
+}
+
+// Healing potions are the default consumable everywhere one is picked for the
+// player: the basic Health Potion and each Herbalist's regional potion.
+function isHealingPotion(item) {
+  return !!item && (item.type === 'potion' || item.type.startsWith('rpotion_'));
+}
+
+// The item the C key and the HUD [C] slot use: the player's last highlighted
+// consumable while it is in stock, otherwise the first healing potion, otherwise
+// whatever consumable is left. null when the bag holds no consumables at all.
+function quickUseItem() {
+  const chosen = radialFindItem(inventorySelectionType);
+  if (chosen && chosen.consumable) return chosen;
+  const ring = RADIAL_RINGS.find(r => r.name === 'consumables');
+  const items = ring ? ring.getItems() : [];
+  return items.find(isHealingPotion) || items[0] || null;
 }
 // Remember the highlighted item for its ring, and bind the C quick-use key when
 // it's a consumable (so C keeps firing whatever consumable was last selected).
@@ -499,10 +529,13 @@ function radialActivateSelected() {
 // Called by the C key in the game loop. Returns ms of cooldown so the gameplay
 // timer can throttle hold-to-spam (matches the old bomb behaviour).
 function useSelectedInventoryItem() {
-  // Resolve the C-bound consumable; fall back to Bomb so the key is never dead.
-  let item = radialFindItem(inventorySelectionType);
-  if (!item || !item.consumable) item = radialFindItem('bomb');
-  if (!item) return 0;
+  // Resolve the C-bound consumable (see quickUseItem). With nothing to use, say
+  // so instead of staying silent, throttled like a potion.
+  const item = quickUseItem();
+  if (!item) {
+    if (typeof showMsg === 'function') showMsg('🎒 No potions or bombs to use.', 1200);
+    return 600;
+  }
   if (item.type === 'potion') {
     const before = player.potions;
     usePotion();

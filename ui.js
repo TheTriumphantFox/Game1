@@ -132,18 +132,17 @@ function updateHUD() {
       el.bow.className = 'weapon-slot' + (active ? ' weapon-active' : '');
     }
   }
-  // The [C] slot mirrors the C-bound consumable wherever it currently lives
-  // (Bomb in the weapons ring, Potion in the inventory ring); falls back to Bomb.
-  if (el.bomb && typeof radialFindItem === 'function') {
-    const sel = radialFindItem(inventorySelectionType) || radialFindItem('bomb');
-    if (sel) {
-      const active = player.weapon === sel.type;
-      const sig = sel.icon + '|' + sel.label + '|' + active;
-      if (last.bomb !== sig) {
-        last.bomb = sig;
-        el.bomb.textContent = `${sel.icon} ${sel.label} [C]`;
-        el.bomb.className = 'weapon-slot' + (active ? ' weapon-active' : '');
-      }
+  // The [C] slot mirrors the C-bound consumable (quickUseItem in radial.js:
+  // the last one chosen while in stock, else a healing potion). With nothing
+  // left to use it says so rather than keep showing a spent item.
+  if (el.bomb && typeof quickUseItem === 'function') {
+    const sel = quickUseItem();
+    const active = !!sel && player.weapon === sel.type;
+    const sig = sel ? sel.icon + '|' + sel.label + '|' + active : 'empty';
+    if (last.bomb !== sig) {
+      last.bomb = sig;
+      el.bomb.textContent = sel ? `${sel.icon} ${sel.label} [C]` : '🎒 Empty [C]';
+      el.bomb.className = 'weapon-slot' + (active ? ' weapon-active' : '');
     }
   }
   // Active elemental armor slot — only visible while an elemental armor is
